@@ -1,0 +1,33 @@
+# Exceptions for scripts/dive-check.py, one per line:
+#
+#   <image> <check> [<argument>]
+#
+# <image>     glob pattern for the image name without registry, namespace and
+#             tag, e.g. oai-* matches o5gc/oai-amf:latest
+# <check>     wasted-space, large-layer, a file check id (see
+#             scripts/dive-check.py --help) or * for all file checks
+# <argument>  wasted-space, large-layer: a different limit for the image
+#             (e.g. 250MB); without it, the check is ignored for the image
+#             file checks: only ignore files whose path (without leading
+#             slash) matches this regex; without it, all files are ignored
+#
+# Ignored findings are still listed as IGNORED in the output. A '#' at the
+# start of a line or after a space starts a comment; regexes cannot contain
+# spaces (use \s).
+#
+# Examples:
+#   oai-*       wasted-space  250MB
+#   probe-*     large-layer
+#   *           tmp-files     ^tmp/base\.packages\.txt$
+#   rnti-*      ssh-host-key
+
+# prebuilt eBPF objects shipped with the sources
+*  object-files  _bpf(el|eb)?\.o$
+
+# SSH keys baked into o5gc-base: the build key in /root/.ssh (base.Dockerfile)
+# and the host keys generated when openssh-server is installed
+*  ssh-private-key
+*  ssh-host-key
+
+# package list copied in by base.Dockerfile
+*  tmp-files  ^tmp/base\.packages\.txt$

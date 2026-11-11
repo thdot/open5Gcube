@@ -228,6 +228,11 @@ docker-purge-all-images: build-cacher-stop webui-stop  ## purge all project rela
 	[ -z "$${images}" ] || docker image rm --force $${images}
 	$(MAKE) docker-cleanup clean
 
+dive-check:  ## Check the o5gc images for wasted space, leftovers and secrets
+	scripts/dive-check.py ${DIVE_CHECK_OPTS} ${DIVE_CHECK_IMAGES}
+dive-check-%:
+	scripts/dive-check.py ${DIVE_CHECK_OPTS} o5gc/$*:latest
+
 clean:
 	rm -f tests/.venv.build
 	rm -rf var/etc/* var/tmp/*
