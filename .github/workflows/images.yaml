@@ -9,7 +9,7 @@ name: images
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, ghcr-registry ]
   schedule:
     - cron: '0 3 1 * *'
   workflow_dispatch:
