@@ -14,6 +14,9 @@ x-home-sbi-nf: &home-sbi-nf
     home-scp:
       condition: service_healthy
 
+# the profiles that make run-packetrusher-open5gs-roaming starts
+x-o5gc-profiles: [ core, gnb-ue ]
+
 x-sbi-healthcheck: &sbi-healthcheck
   healthcheck:
     test: bash -c "ss -ltn | grep -q ':7777'"

@@ -1,3 +1,6 @@
+# the profiles that make run-ueransim-free5gc starts
+x-o5gc-profiles: [ core, gnb, ue ]
+
 services:
   gnb:
     extends:

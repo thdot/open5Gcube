@@ -1,3 +1,6 @@
+# the profiles that make run-oai-5g-minimalist starts
+x-o5gc-profiles: [ gnb, core ]
+
 services:
   mysql:
     extends:

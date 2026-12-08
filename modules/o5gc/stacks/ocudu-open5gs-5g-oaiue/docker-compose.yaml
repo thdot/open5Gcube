@@ -1,3 +1,6 @@
+# the profiles that make run-ocudu-open5gs-5g-oaiue starts
+x-o5gc-profiles: [ gnb, core, ue ]
+
 services:
   gnb:
     extends:

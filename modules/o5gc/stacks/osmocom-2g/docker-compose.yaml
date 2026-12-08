@@ -1,3 +1,6 @@
+# the profiles that make run-osmocom-2g starts
+x-o5gc-profiles: [ osmocom ]
+
 services:
   osmo-bts-trx:
     extends:

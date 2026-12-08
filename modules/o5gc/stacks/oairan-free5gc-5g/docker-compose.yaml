@@ -1,3 +1,6 @@
+# the profiles that make run-oairan-free5gc-5g starts
+x-o5gc-profiles: [ core, gnb ]
+
 services:
   gnb:
     extends:

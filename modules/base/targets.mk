@@ -9,7 +9,7 @@ docker-build-o5gc-build-cacher:
 	if [ ${USE_BUILD_CACHER} -eq 1 ]; then                                    \
 	docker build --file ./modules/base/docker/o5gc/build-cacher.Dockerfile    \
 	    --tag o5gc/build-cacher                                               \
-	    --label ${OCI_IMG_KEY}.created="$(shell date --rfc-3339=seconds)"     \
+	    --label org.opencontainers.image.created="$(shell date --rfc-3339=seconds)" \
 	    --build-arg SYNC_CACHES="${SYNC_CACHES}"                              \
 	  ./modules/base/docker/o5gc;                                             \
 	fi
@@ -29,27 +29,32 @@ build-cacher-clean:
 
 O5GC_BASE_IMAGES = jammy
 docker-build-o5gc-base:
-	$(call docker-build-remotely,${DOCKER_ALL_HOSTS},${O5GC_BASE_IMAGES})
+	$(call docker-build-remotely,${DOCKER_ALL_HOSTS})
 	$(call docker_image_ls,o5gc-base)
 # Without the build-cacher always localhost as BUILD_HOST (it only names the
 # caches of the build-cacher): so that a build without the build-cacher matches
 # the build cache of the published images in the registry
-o5gc-base-build-args = USE_BUILD_CACHER=${USE_BUILD_CACHER}                   \
-    BUILD_HOST=$(if $(filter 1,${USE_BUILD_CACHER}),${1},localhost)
-docker-build-o5gc-base-%:
-	$(call parse-stem,$*)
-	$(call docker-build,base,o5gc,base,$(call o5gc-base-build-args,${$@_H}) BASE_IMG=${$@_V},,${$@_V},${$@_H})
+# O5GC_BASE_PULL=1: pull the published base instead of building it
+docker-build-o5gc-base-at-%:
+ifeq (${O5GC_BASE_PULL},1)
+	${DOCKER_SH} pull -h $* $(addprefix o5gc-base:,${O5GC_BASE_IMAGES})
+else
+	${DOCKER_BUILD} -m base -p o5gc -i base -h $*                             \
+	    -a USE_BUILD_CACHER=${USE_BUILD_CACHER}                               \
+	    -a BUILD_HOST=$(if $(filter 1,${USE_BUILD_CACHER}),$*,localhost)      \
+	    --version-arg BASE_IMG $(addprefix -v ,${O5GC_BASE_IMAGES})
+endif
 
 docker-build-o5gc-zensical:
-	$(call docker-build,base,o5gc,zensical)
+	${DOCKER_BUILD} -m base -p o5gc -i zensical
 docker-build-o5gc-webui: docker-build-o5gc-base Documentation-build
 	rm -rf modules/base/docker/o5gc/webui/frontend/theme/*
 	[ -z "$(call get_env,WEBUI_THEME)" ] ||                                   \
 	    cp -a $(call get_env,WEBUI_THEME)/* modules/base/docker/o5gc/webui/frontend/theme/
-	$(call docker-build,base,o5gc/webui)
+	${DOCKER_BUILD} -m base -p o5gc/webui
 
 docker-build-simcard: docker-build-o5gc-base
-	$(call docker-build,base,simcard)
+	${DOCKER_BUILD} -m base -p simcard
 
 Documentation-stacks-svg:
 	@scripts/stacks_svg.py ${MODULES_DIR}/o5gc/stacks Doc/img/stacks.svg animated

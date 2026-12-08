@@ -142,8 +142,9 @@ make docker-purge-all-images
 ```
 
 ### Running Stacks
-For each Stack defined in the modules, there is a ``make run-<stackname>`` command. So for
-example, to run the 5G-SA Stack composed of OAI-RAN and Open5GS, run
+For each Stack defined in the modules, there is a ``make run-<stackname>`` command;
+``make list-stacks`` lists the Stacks. So for example, to run the 5G-SA Stack composed of OAI-RAN
+and Open5GS, run
 ```console
 make run-oairan-open5gs-5g
 ```

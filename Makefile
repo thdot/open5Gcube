@@ -9,6 +9,7 @@ HOST_USER_GROUP_ID := $(shell echo $$(id -u):$$(id -g))
 HOST_TIMEZONE ?= $(shell timedatectl show -p Timezone --value)
 
 export BASE_DIR DOCKER_HOST_BRIDGE OAI_TRACER_ENABLE HOST_USER_GROUP_ID DEFAULT_ROUTE_IFACE_IP
+# for $(shell), which does not get the exported variables
 EXPORT_ENV = export BASE_DIR=${BASE_DIR} DOCKER_HOST_BRIDGE=${DOCKER_HOST_BRIDGE} HOST_USER_GROUP_ID=${HOST_USER_GROUP_ID} HOST_TIMEZONE=${HOST_TIMEZONE}
 
 UEDB_ENV = ${ETC_DIR}/uedb.env
@@ -20,9 +21,8 @@ get_env = $(shell env=$(or ${2},${O5GC_ENV}); $(MAKE_ENV) $${env}; source $${env
 # thanks to https://news.ycombinator.com/item?id=11195539
 help:  ## This help
 	@awk -F ':|##' '/^[^\t].+?:.*?##/ {printf "\033[36m%-30s\033[0m %s\n", $$1, $$NF }' $(MAKEFILE_LIST)
-
-OCI_IMG_KEY = org.opencontainers.image
-OCI_IMG_SOURCE ?= https://github.com/open5Gcube/open5Gcube
+	@${STACK_SH} list | awk 'NF > 1 { s = $$1; $$1 = "";                      \
+	    printf "\033[36m%-30s\033[0m profiles:%s\n", "run-" s, $$0 }'
 
 var/ssl/MOK.der:
 	openssl req -nodes -new -x509 -newkey rsa:2048 -days 36500                \
@@ -37,57 +37,11 @@ system-enroll-mok: var/ssl/MOK.der
 system-test-mok: var/ssl/MOK.der
 	sudo mokutil --test-key $<
 
-docker-img-version = $$(${1} run --rm --entrypoint /bin/cat o5gc/${2} /etc/image_version)
-docker-src-ip-for-remote = $(shell ip route get $$(getent hosts ${1} | cut -d " " -f1) | sed -n 's|.* src \([0-9.]*\) .*|\1|p')
-# build on the cache of the published images; DOCKER_BUILD_CACHE=<registry>
-# (images workflow) also updates it
-cache-registry = $(filter-out none,$(or ${DOCKER_BUILD_CACHE},${O5GC_REGISTRY}))
-cache-ref = type=registry,ref=${cache-registry}/${1}:buildcache-${2}
-# image-manifest: no index, whose untagged manifests the workflow would delete
-cache-to = ${cache-ref},mode=max,image-manifest=true,ignore-error=true
-docker-build-cache =                                                          \
-    $(if ${cache-registry},--cache-from $(call cache-ref,${1},${2}))          \
-    $(if ${DOCKER_BUILD_CACHE},--cache-to $(call cache-to,${1},${2}))         \
-    $(if $(filter 1,${DOCKER_BUILD_NO_CACHE}),--no-cache)
-define docker-build
-    $(eval $@_PRJ = $(subst docker-build-,,${2}))
-    $(eval $@_IMG = $(subst /,-,${$@_PRJ})$(if ${3},-$(subst docker-build-${2}-,,${3})))
-    $(eval $@_TAG = ${$@_IMG}:$(or ${6},latest))
-    $(eval $@_BUILD_HOST = $(if $(subst localhost,,${7}),${7}))
-    $(eval $@_DOCKER = docker $(if ${$@_BUILD_HOST},-H ssh://${$@_BUILD_HOST}))
-    $(if ${$@_BUILD_HOST},tar -cf var/tmp/${$@_BUILD_HOST}-${$@_IMG}.tar -C modules/${1}/docker/${$@_PRJ} .)
-    cd modules/${1}/docker/${$@_PRJ} &&                                       \
-    ${$@_DOCKER} build                                                        \
-        --tag o5gc/${$@_TAG}                                                  \
-        --sbom false --provenance false                                       \
-        $(call docker-build-cache,${$@_IMG},$(or ${6},latest))                \
-        $(if ${5},--target=${5})                                              \
-        $(foreach arg,${4},--build-arg $(arg))                                \
-        $(if ${http_proxy},--build-arg http_proxy=${http_proxy},)             \
-        $(if ${https_proxy},--build-arg https_proxy=${https_proxy},)          \
-        --label ${OCI_IMG_KEY}.created="$(shell date --rfc-3339=seconds)"     \
-        --label ${OCI_IMG_KEY}.source=${OCI_IMG_SOURCE}                       \
-        --add-host o5gc-build-cacher:${DOCKER_HOST_BRIDGE}                    \
-        --file $(if ${3},$(subst docker-build-${2}-,,${3}).)Dockerfile        \
-        $(if ${$@_BUILD_HOST},- < ${BASE_DIR}/var/tmp/${$@_BUILD_HOST}-${$@_IMG}.tar,.)
-    $(if ${$@_BUILD_HOST},rm -f var/tmp/${$@_BUILD_HOST}-${$@_IMG}.tar)
-    echo "FROM o5gc/${$@_TAG}" | ${$@_DOCKER} build --quiet                   \
-        --sbom false --provenance false --tag "o5gc/${$@_TAG}"                \
-        --label ${OCI_IMG_KEY}.version="$(call docker-img-version,${$@_DOCKER},${$@_TAG})" -
-    ${$@_DOCKER} tag                                                          \
-        o5gc/${$@_TAG}                                                        \
-        o5gc/${$@_IMG}:$(call docker-img-version,${$@_DOCKER},${$@_TAG})
-    ${$@_DOCKER} image ls o5gc/${$@_IMG}
-endef
-
-define docker-build-remotely
-    $(foreach ver,$(if ${2},${2},latest),                                     \
-    	$(MAKE) -j $(words ${1}) RUN_PARALLEL=1 $(foreach host,${1},$@-${ver}@${host}) &&) true
-endef
-define parse-stem
-    $(eval $@_V = $(firstword $(subst @, ,${1})))
-    $(eval $@_H = $(lastword $(subst @, ,${1})))
-endef
+DOCKER_SH = O5GC_REGISTRY=${O5GC_REGISTRY} ${BASE_DIR}/scripts/docker.sh
+DOCKER_BUILD = ${DOCKER_SH} build
+# $(call docker-build-remotely,hosts): make $@-at-<host> for the hosts
+docker-build-remotely = $(MAKE) -j $(words ${1}) RUN_PARALLEL=1               \
+    $(foreach host,${1},$@-at-${host})
 
 DOCKER_RAN_HOSTS = $(sort $(call get_env,ENB_HOSTNAME GNB_HOSTNAME))
 DOCKER_ALL_HOSTS = $(sort localhost ${DOCKER_RAN_HOSTS})
@@ -113,41 +67,20 @@ pull-all-external-images:
 	$(foreach img,$(filter-out o5gc/%,${IMAGES}),docker pull ${img};)
 
 O5GC_REGISTRY ?= $(or $(call get_env,O5GC_REGISTRY),ghcr.io/open5gcube)
-registry-check = $(if $(filter none,${O5GC_REGISTRY}),$(error O5GC_REGISTRY=none: no container registry to push to or pull from))
 REGISTRY_IMAGES = $(filter-out ${REGISTRY_EXCLUDE},$(call docker-image-names, \
     $(filter $(patsubst %,modules/%/%,${DEFAULT_MODULES}),${DOCKER_FILES})))
 registry-tags = $(or $(call image_versions,${1}),$(if $(filter o5gc-base,${1}),${O5GC_BASE_IMAGES},latest))
-REGISTRY_REFS = $(foreach img,${REGISTRY_IMAGES},$(addprefix ${O5GC_REGISTRY}/${img}:,$(call registry-tags,${img})))
-docker-pull-tag = docker pull ${O5GC_REGISTRY}/${1}:${2} &&                   \
-    docker tag ${O5GC_REGISTRY}/${1}:${2} o5gc/${1}:${2} &&                   \
-    docker image rm ${O5GC_REGISTRY}/${1}:${2} >/dev/null &&                  \
-    docker tag o5gc/${1}:${2} o5gc/${1}:$(call docker-img-version,docker,${1}:${2})
-# phony, or make would use the docker-push-% / docker-pull-% rules
-.PHONY: docker-push-all docker-pull-all
+REGISTRY_TAGS = $(foreach img,${REGISTRY_IMAGES},$(addprefix ${img}:,$(call registry-tags,${img})))
+REGISTRY_REFS = $(addprefix ${O5GC_REGISTRY}/,${REGISTRY_TAGS})
 docker-push-all:  ## Push the local o5gc images to the registry
-	$(MAKE) $(addprefix docker-push-,$(filter-out ${DOCKER_PUSH_SKIP},${REGISTRY_IMAGES}))
-# retry: ghcr.io sometimes fails with "unknown blob"
+	${DOCKER_SH} push $(filter-out ${DOCKER_PUSH_SKIP},${REGISTRY_IMAGES})
 docker-push-%:
-	$(registry-check)
-	@for tag in $$(docker image ls o5gc/$* --format '{{.Tag}}'                \
-	        | grep -vx '<none>'); do                                          \
-	    docker tag o5gc/$*:$${tag} ${O5GC_REGISTRY}/$*:$${tag} || exit 1;     \
-	    for try in 1 2 3; do                                                  \
-	        docker push ${O5GC_REGISTRY}/$*:$${tag} && break;                 \
-	        [ $${try} -lt 3 ] || exit 1;                                      \
-	        echo "push failed, retrying ($${try}/3)"; sleep 10;               \
-	    done;                                                                 \
-	    docker image rm ${O5GC_REGISTRY}/$*:$${tag} >/dev/null;               \
-	done
+	${DOCKER_SH} push $*
 docker-pull-all:  ## Pull prebuilt o5gc images instead of building them
-	$(MAKE) -k $(addprefix docker-pull-,${REGISTRY_IMAGES})
+	${DOCKER_SH} pull ${REGISTRY_TAGS}
 	$(call docker_image_ls,*)
 docker-pull-%:
-	$(registry-check)
-	missing=;                                                                 \
-	$(foreach tag,$(call registry-tags,$*),                                   \
-	    { $(call docker-pull-tag,$*,${tag}); } || missing="$${missing} ${tag}";) \
-	[ -z "$${missing}" ] || { echo "Not in ${O5GC_REGISTRY}: $*:$${missing}"; exit 1; }
+	${DOCKER_SH} pull $(addprefix $*:,$(call registry-tags,$*))
 
 DOCKER_COMPOSE = $(EXPORT_ENV);                                               \
     export O5GC_STACK=$$(basename $${PWD});                                   \
@@ -158,7 +91,8 @@ DOCKER_COMPOSE = $(EXPORT_ENV);                                               \
         --file $$(ls | grep -E "docker-compose.yaml|services.yaml")           \
         --file ${ETC_DIR}/networks.yaml
 
-STACKS = $(shell find modules/*/stacks/ -name docker-compose.yaml -printf "%h ")
+STACK_FILES = $(wildcard modules/*/stacks/*/docker-compose.yaml)
+STACKS = $(dir ${STACK_FILES})
 IMAGES = $(eval IMAGES := $(sort $(foreach s,${STACKS},$(shell cd ${s}; $(DOCKER_COMPOSE) --profile '*' config --images))))${IMAGES}
 image_versions = $(sort $(foreach i,$(filter o5gc/$1:%,${IMAGES}),$(shell echo ${i} | sed "s|o5gc/$1:\(.*\)|\1|")))
 
@@ -169,9 +103,8 @@ include ${MODULE_TARGET_FILES} tests/targets.mk
 
 ${ENV_DIR}/softue.env: ${UEDB_ENV}
 	mkdir -p $(dir $@)
-	source ${UEDB_ENV}; echo UE_SOFT_MSIN=$${UE_SOFT_MSIN} > $@
-	source ${UEDB_ENV}; echo UE_SOFT_KEY=$${UE_SOFT_KEY}  >> $@
-	source ${UEDB_ENV}; echo UE_SOFT_OPC=$${UE_SOFT_OPC}  >> $@
+	source ${UEDB_ENV}; printf 'UE_SOFT_%s\n' MSIN=$${UE_SOFT_MSIN}           \
+	    KEY=$${UE_SOFT_KEY} OPC=$${UE_SOFT_OPC} > $@
 .SECONDEXPANSION:
 ${ENV_OVERRIDES_PATH}: ;
 ${ENV_DIR}/%.env:                                                             \
@@ -179,21 +112,19 @@ ${ENV_DIR}/%.env:                                                             \
         ${ENV_DIR}/softue.env ${LOCAL_ENV}                                    \
         $$(wildcard ${MODULES_DIR}/$$(firstword $$(subst /, ,$$*))/settings.env) \
         $$(wildcard ${MODULES_DIR}/$$(subst /,/stacks/,$$*)/settings.env)     \
-        ${ENV_OVERRIDES_PATH}
+        ${ENV_OVERRIDES_PATH} ${BASE_DIR}/Makefile
 	mkdir -p $(dir $@)
 	{ echo TZ=${HOST_TIMEZONE};                                               \
-	  awk 'FNR==1 { print "\n\n#### " FILENAME "\n" } { print }' $^; } > $@
+	  awk 'FNR==1 { print "\n\n#### " FILENAME "\n" } { print }'           \
+	      $(filter-out ${BASE_DIR}/Makefile,$^); } > $@
 	$(MAKE) --no-print-directory -s git-localenv-ignore
 
-git-localenv-ignore:
+# git-localenv-ignore: git update-index --skip-worktree, no-ignore: --no-...
+git-localenv-ignore git-localenv-no-ignore:
 ifneq ($(shell id -u), 0)
 	git -C ${BASE_DIR} rev-parse --is-inside-work-tree &>/dev/null &&         \
-	git update-index --skip-worktree ${LOCAL_ENV} ${UEDB_ENV}
-endif
-git-localenv-no-ignore:
-ifneq ($(shell id -u), 0)
-	git -C ${BASE_DIR} rev-parse --is-inside-work-tree &>/dev/null &&         \
-	git update-index --no-skip-worktree ${LOCAL_ENV} ${UEDB_ENV}
+	git update-index --$(subst ignore,skip-worktree,$(subst git-localenv-,,$@)) \
+	    ${LOCAL_ENV} ${UEDB_ENV}
 endif
 
 NON_DEFAULT_MODULES = $(filter-out $(foreach m,${DEFAULT_MODULES},modules/${m}/),$(dir $(wildcard modules/*/.)))
@@ -202,13 +133,27 @@ git-update-modules:
 	    git -C $${module} pull --rebase;                                      \
 	done
 
-.create-running-env: docker-cleanup
-
 .xhost:
 	xhost local:root
 
-run_stack = cd modules/${1}/stacks/${2}; $(DOCKER_COMPOSE) $(foreach p,${3},--profile ${p}) up $(if ${DETACHED},--detach)
-stop_stack = cd modules/${1}/stacks/${2}; $(DOCKER_COMPOSE) $(foreach p,${3},--profile ${p}) down
+STACK_SH = ENV_DIR=${ENV_DIR} ${BASE_DIR}/scripts/stack.sh
+# $(call run_stack,module,stack,profiles), $(call stop_stack,module,stack)
+run_stack = ${STACK_SH} up ${2} ${3}
+stop_stack = ${STACK_SH} down ${2}
+# run-<stack>, run-<stack>-<profile> and stop-<stack> for the profiles that
+# x-o5gc-profiles in the docker-compose.yaml of a stack lists: explicit
+# targets, so that the bash completion knows them
+STACK_TARGETS := $(shell awk 'sub(/^x-o5gc-profiles: */, "") {              \
+    gsub(/[][,]/, " "); n = split(FILENAME, path, "/"); s = path[n - 1];      \
+    printf "run-%s stop-%s", s, s;                                            \
+    for (i = 1; NF > 1 && i <= NF; i++) printf " run-%s-%s", s, $$i;          \
+    print "" }' ${STACK_FILES})
+$(filter run-%,${STACK_TARGETS}): run-%: docker-cleanup
+	${STACK_SH} up $*
+$(filter stop-%,${STACK_TARGETS}): stop-%:
+	${STACK_SH} down $*
+list-stacks:  ## List the stacks and the profiles that run-<stack> starts
+	@${STACK_SH} list
 
 uhd_image_loader:  ##
 	scripts/uhd_image_loader.sh
@@ -216,33 +161,14 @@ uhd_image_loader:  ##
 docker-cleanup: ${O5GC_ENV}  ## Cleanup old Docker related artifacts
 	$(MAKE) $(foreach host,${DOCKER_ALL_HOSTS},docker-cleanup-${host})
 docker-cleanup-%:
-	$(eval $@_HOST = $(if $(subst localhost,,$*),$*))
-	$(eval $@_DOCKER = docker $(if ${$@_HOST},-H ssh://${$@_HOST}))
-	${$@_DOCKER} system prune --filter label!=o5gc-bridge --force --volumes
+	${DOCKER_SH} cleanup $*
 
 docker-purge-old-images:
-	@echo "Old images:";                                                      \
-	images=$$(docker images o5gc/* --format "{{.Repository}}:{{.Tag}}"        \
-	    | grep -v build-cacher | sort);                                       \
-	for img in $${images}; do                                                 \
-	  img_created=$$(docker inspect --format                                  \
-	      '{{index .Config.Labels "${OCI_IMG_KEY}.created"}}' $${img});       \
-	  age=$$((($$(date +%s)-$$(date +%s -d "$${img_created}") )/(60*60*24))); \
-	  if [ $${age} -gt 0 ]; then                                              \
-	    echo "$${img} build $${age} days ago";                                \
-		old_images="$${old_images} $${img}";                                  \
-	  fi;                                                                     \
-	done;                                                                     \
-	if [ -z "$${old_images}" ]; then exit 0; fi;                              \
-	echo -n 'Purge? [y/n] '; read 'x';                                        \
-	[ "$$x" == 'y' ] && docker image rm --force $${old_images}
+	${DOCKER_SH} purge-old-images
 	$(MAKE) docker-cleanup clean
 
-
 docker-purge-all-images: build-cacher-stop webui-stop  ## purge all project related Docker images
-	@echo -n 'Purge all o5gc images? [y/n] ' && read 'x' && [ $$x == 'y' ]
-	images=$$(docker images o5gc/* -q | sort -u);                           \
-	[ -z "$${images}" ] || docker image rm --force $${images}
+	${DOCKER_SH} purge-all-images
 	$(MAKE) docker-cleanup clean
 
 clean:
@@ -318,8 +244,7 @@ shellcheck:
 	    -e SHELLCHECK_OPTS="$(foreach rule,${SHELLCHECK_IGNORE},-e ${rule})"  \
 	  ${SHELLCHECK_IMAGE} ${SHELLCHECK_FILES}
 
-DC_FILES = $(wildcard modules/*/stacks/*/docker-compose.yaml)                 \
-           $(shell find modules/*/docker/ -name services.yaml)
+DC_FILES = ${STACK_FILES} $(shell find modules/*/docker/ -name services.yaml)
 YAMLLINT_FILES = ${DC_FILES} etc/networks.yaml Doc/mkdocs.yml
 yamllint:
 	@echo Running yamllint
@@ -390,5 +315,3 @@ PARALLEL_JOBS = $(or $(filter -j%,${MAKEFLAGS}),-j2)
 ifneq (${RUN_PARALLEL},1)
 .NOTPARALLEL:
 endif
-
-.FORCE:

@@ -5,33 +5,30 @@ REGISTRY_EXCLUDE += oai-ran srsran-4g srsran-project ocudu osmocom-trx        \
 
 docker-build-srsran: docker-build-srsran-4g docker-build-srsran-project
 docker-build-srsran-4g docker-build-srsran-project: docker-build-o5gc-base
-	$(call docker-build,o5gc,srsran/$(word 4,$(subst -, ,$@)),,,proxy)
+	${DOCKER_BUILD} -m o5gc -p srsran/$(word 4,$(subst -, ,$@)) -t proxy
 	$(call docker-build-remotely,${DOCKER_RAN_HOSTS})
-docker-build-srsran-4g-% docker-build-srsran-project-%:
-	$(call parse-stem,$*)
-	$(call docker-build,o5gc,srsran/$(word 4,$(subst -, ,$@)),,,,,${$@_H})
+docker-build-srsran-4g-at-% docker-build-srsran-project-at-%:
+	${DOCKER_BUILD} -m o5gc -p srsran/$(word 4,$(subst -, ,$@)) -h $*
 
 docker-build-ocudu: docker-build-o5gc-base
-	$(call docker-build,o5gc,ocudu)
-docker-build-ocudu-%:
-	$(call parse-stem,$*)
-	$(call docker-build,o5gc,ocudu,,,,, ${$@_H})
+	${DOCKER_BUILD} -m o5gc -p ocudu -t proxy
+	$(call docker-build-remotely,${DOCKER_RAN_HOSTS})
+docker-build-ocudu-at-%:
+	${DOCKER_BUILD} -m o5gc -p ocudu -h $*
 
 OPEN5GS_VERSIONS = $(filter-out latest,$(call image_versions,open5gs))
 docker-build-open5gs: docker-build-o5gc-base
-	$(foreach ver,${OPEN5GS_VERSIONS},$(call docker-build,o5gc,open5gs,,OPEN5GS_VERSION=${ver},,${ver}))
-	$(call docker-build,o5gc,open5gs)
+	${DOCKER_BUILD} -m o5gc -p open5gs --version-arg OPEN5GS_VERSION          \
+	    $(addprefix -v ,${OPEN5GS_VERSIONS} latest)
 
 OAI_RAN_VERSIONS = $(call image_versions,oai-ran)
 docker-build-oai-ran: docker-build-o5gc-base
-	$(MAKE) $(foreach ver,${OAI_RAN_VERSIONS},$@-proxy-${ver})
-	$(call docker-build-remotely,${DOCKER_RAN_HOSTS},${OAI_RAN_VERSIONS})
-docker-build-oai-ran-proxy-%:
-	$(call docker-build,o5gc,oai,ran,BASE_IMG=jammy VERSION=$*,proxy,$*,localhost)
-docker-build-oai-ran-%:
-	$(call parse-stem,$*)
-	$(eval $@_BASE_IMG = $(shell [ "${$@_V}" \> "2022.w33" ] && echo jammy || echo bionic))
-	$(call docker-build,o5gc,oai,ran,BASE_IMG=${$@_BASE_IMG} VERSION=${$@_V},,${$@_V},${$@_H})
+	${DOCKER_BUILD} -m o5gc -p oai -i ran -t proxy --version-arg VERSION      \
+	    $(addprefix -v ,${OAI_RAN_VERSIONS})
+	$(call docker-build-remotely,${DOCKER_RAN_HOSTS})
+docker-build-oai-ran-at-%:
+	${DOCKER_BUILD} -m o5gc -p oai -i ran -h $* --version-arg VERSION         \
+	    $(addprefix -v ,${OAI_RAN_VERSIONS})
 
 OAI_CORE_IMAGES = amf ausf lmf nrf smf udm udr upf
 docker-build-oai-core:
@@ -39,14 +36,15 @@ docker-build-oai-core:
 	$(call docker_image_ls,oai-*)
 
 OAI_CN5G_VERSIONS = $(sort $(foreach img,${OAI_CORE_IMAGES},$(filter-out latest,$(call image_versions,oai-${img}))))
+OAI_CN5G_BUILD_VERSIONS = --version-arg OAI_CN5G_VERSION                      \
+    $(addprefix -v ,${OAI_CN5G_VERSIONS} latest)
 docker-build-oai-cn5g-base: docker-build-o5gc-base
-	$(foreach ver,${OAI_CN5G_VERSIONS},$(call docker-build,o5gc,oai,cn5g-base,BASE_IMG=jammy OAI_CN5G_VERSION=${ver},,${ver}))
-	$(call docker-build,o5gc,oai,cn5g-base)
+	${DOCKER_BUILD} -m o5gc -p oai -i cn5g-base ${OAI_CN5G_BUILD_VERSIONS}
 
 docker-build-oai-amf docker-build-oai-ausf docker-build-oai-lmf               \
 docker-build-oai-nrf docker-build-oai-smf docker-build-oai-udm                \
 docker-build-oai-udr docker-build-oai-upf: docker-build-oai-cn5g-base
-	$(foreach ver,${OAI_CN5G_VERSIONS} latest,$(call docker-build,o5gc,oai,$(subst docker-build-oai-,,$@),OAI_CN5G_VERSION=${ver},,${ver}))
+	${DOCKER_BUILD} -m o5gc -p oai -i $@ ${OAI_CN5G_BUILD_VERSIONS}
 
 OSMOCOM_IMAGES = base hlr mgw stp msc bts trx bsc ggsn sgsn pcu cbc
 docker-build-osmocom: $(foreach img,${OSMOCOM_IMAGES},docker-build-osmocom-${img})
@@ -57,196 +55,56 @@ docker-build-osmocom-msc docker-build-osmocom-bsc:                            \
         docker-build-osmocom-hlr docker-build-osmocom-mgw docker-build-osmocom-stp
 docker-build-osmocom-sgsn: docker-build-osmocom-hlr docker-build-osmocom-ggsn
 docker-build-osmocom-%: docker-build-osmocom-base
-	$(call docker-build,o5gc,osmocom,$*)
+	${DOCKER_BUILD} -m o5gc -p osmocom -i $*
 docker-build-osmocom-trx: docker-build-osmocom-base
-	$(call docker-build,o5gc,osmocom,trx,,proxy)
+	${DOCKER_BUILD} -m o5gc -p osmocom -i trx -t proxy
 	$(call docker-build-remotely,${DOCKER_RAN_HOSTS})
-docker-build-osmocom-base-% docker-build-osmocom-trx-%:
-	$(call parse-stem,$*)
-	$(call docker-build,o5gc,osmocom,$(word 4,$(subst -, ,$@)),,,,${$@_H})
+docker-build-osmocom-base-at-% docker-build-osmocom-trx-at-%:
+	${DOCKER_BUILD} -m o5gc -p osmocom -i $(word 4,$(subst -, ,$@)) -h $*
 
 docker-build-volte: docker-build-volte-kamailio docker-build-volte-fhoss      \
                     docker-build-volte-dns docker-build-volte-rtpengine
 	docker image ls o5gc/volte-*
 docker-build-volte-%: docker-build-o5gc-base
-	$(call docker-build,o5gc,volte/$*)
+	${DOCKER_BUILD} -m o5gc -p volte/$*
 
-docker-build-ueransim: docker-build-o5gc-base
-	$(call docker-build,o5gc,ueransim)
-
-docker-build-packetrusher: docker-build-o5gc-base
-	$(call docker-build,o5gc,packetrusher)
-
-docker-build-mysql: docker-build-o5gc-base
-	$(call docker-build,o5gc,mysql)
-
-docker-build-free5gc: docker-build-o5gc-base
-	$(call docker-build,o5gc,free5gc)
+docker-build-ueransim docker-build-packetrusher                               \
+docker-build-mysql docker-build-free5gc: docker-build-o5gc-base
+	${DOCKER_BUILD} -m o5gc -p $@
 
 docker-build-ellacore: docker-build-o5gc-base
-	$(call docker-build,o5gc,ellacore)
-docker-build-ellacore-ims: docker-build-o5gc-base
-	$(call docker-build,o5gc,ellacore,ims)
-docker-build-ellacore-smsc: docker-build-o5gc-base
-	$(call docker-build,o5gc,ellacore,smsc)
+	${DOCKER_BUILD} -m o5gc -p ellacore
+docker-build-ellacore-ims docker-build-ellacore-smsc: docker-build-o5gc-base
+	${DOCKER_BUILD} -m o5gc -p ellacore -i $@
 
 docker-build-misc-falcon docker-build-misc-sigdigger                          \
 docker-build-misc-ltesniffer docker-build-misc-swagger: docker-build-o5gc-base
-	$(call docker-build,o5gc,misc,$(subst docker-build-misc-,,$@))
+	${DOCKER_BUILD} -m o5gc -p misc -i $@
 docker-build-misc-nrscope: docker-build-o5gc-base
-	$(call docker-build,o5gc,srsran/4g,,,develop,develop)
-	$(call docker-build,o5gc,misc,nrscope)
+	${DOCKER_BUILD} -m o5gc -p srsran/4g -t develop -v develop
+	${DOCKER_BUILD} -m o5gc -p misc -i nrscope
 
-run-oai-5g-basic: .create-running-env  ##
-	export OAI_CN5G_TYPE=basic;                                               \
-	$(call run_stack,o5gc,oai-5g-basic,gnb core)
-stop-oai-5g-basic stop-oai-5g-basic-rfsim:  ##
-	export OAI_CN5G_TYPE=basic;                                               \
-	$(call stop_stack,o5gc,oai-5g-basic,gnb core)
-run-oai-5g-basic-gnb run-oai-5g-basic-core run-oai-5g-basic-ue: .create-running-env
-	export OAI_CN5G_TYPE=basic;                                               \
-	$(call run_stack,o5gc,oai-5g-basic,$(subst run-oai-5g-basic-,,$@))
-run-oai-5g-basic-rfsim: .create-running-env
-	export OAI_RFSIM_ENABLE=1; export OAI_CN5G_TYPE=basic;                    \
-	$(call run_stack,o5gc,oai-5g-basic,gnb core ue)
+# the other stacks: run-<stack> and stop-<stack> from their x-o5gc-profiles
+RFSIM_STACKS = oai-5g-basic oai-5g-minimalist oairan-open5gs-5g oairan-free5gc-5g
+$(foreach stack,${RFSIM_STACKS},run-${stack}-rfsim): run-%-rfsim: docker-cleanup
+	OAI_RFSIM_ENABLE=1 $(call run_stack,o5gc,$*,gnb core ue)
+$(foreach stack,${RFSIM_STACKS},stop-${stack}-rfsim): stop-%-rfsim:
+	$(call stop_stack,o5gc,$*)
 
-run-oai-5g-minimalist: .create-running-env  ##
-	export OAI_CN5G_TYPE=minimalist;                                          \
-	$(call run_stack,o5gc,oai-5g-minimalist,gnb core)
-stop-oai-5g-minimalist stop-oai-5g-minimalist-rfsim:  ##
-	export OAI_CN5G_TYPE=minimalist;                                          \
-	$(call stop_stack,o5gc,oai-5g-minimalist,gnb core)
-run-oai-5g-minimalist-gnb run-oai-5g-minimalist-core run-oai-5g-minimalist-ue: .create-running-env
-	export OAI_CN5G_TYPE=minimalist;                                          \
-	$(call run_stack,o5gc,oai-5g-minimalist,$(subst run-oai-5g-minimalist-,,$@))
-run-oai-5g-minimalist-rfsim: .create-running-env
-	export OAI_RFSIM_ENABLE=1; export OAI_CN5G_TYPE=minimalist;               \
-	$(call run_stack,o5gc,oai-5g-minimalist,gnb core ue)
+# profiles that are not in x-o5gc-profiles
+run-oai-5g-basic-ue run-oai-5g-minimalist-ue: run-%: docker-cleanup
+	$(call run_stack,o5gc,$*)
 
-run-oairan-open5gs-5g: .create-running-env  ##
-	$(call run_stack,o5gc,oairan-open5gs-5g,core gnb)
-stop-oairan-open5gs-5g stop-oairan-open5gs-5g-rfsim:  ##
-	$(call stop_stack,o5gc,oairan-open5gs-5g,core gnb ue)
-run-oairan-open5gs-5g-gnb run-oairan-open5gs-5g-core: .create-running-env
-	$(call run_stack,o5gc,oairan-open5gs-5g,$(subst run-oairan-open5gs-5g-,,$@))
-run-oairan-open5gs-5g-rfsim: .create-running-env
-	export OAI_RFSIM_ENABLE=1;                                                \
-	$(call run_stack,o5gc,oairan-open5gs-5g,gnb core ue)
-
-run-oairan-free5gc-5g: .create-running-env  ##
-	$(call run_stack,o5gc,oairan-free5gc-5g,core gnb)
-stop-oairan-free5gc-5g stop-oairan-free5gc-5g-rfsim:  ##
-	$(call stop_stack,o5gc,oairan-free5gc-5g,core gnb ue)
-run-oairan-free5gc-5g-gnb run-oairan-free5gc-5g-core: .create-running-env
-	$(call run_stack,o5gc,oairan-free5gc-5g,$(subst run-oairan-free5gc-5g-,,$@))
-run-oairan-free5gc-5g-rfsim: .create-running-env
-	export OAI_RFSIM_ENABLE=1;                                                \
-	$(call run_stack,o5gc,oairan-free5gc-5g,gnb core ue)
-
-run-osmocom-2g: .create-running-env  ##
-	$(call run_stack,o5gc,osmocom-2g,osmocom)
-stop-osmocom-2g:  ##
-	$(call stop_stack,o5gc,osmocom-2g,osmocom)
-
-run-srsran-4g-emu: .create-running-env
-	$(call run_stack,o5gc,srsran-4g-emu,enb core ue)
-stop-srsran-4g-emu:
-	$(call stop_stack,o5gc,srsran-4g-emu,enb core ue)
-
-run-srsran-open5gs-4g: .create-running-env  ##
-	$(call run_stack,o5gc,srsran-open5gs-4g,enb core)
-stop-srsran-open5gs-4g:  ##
-	$(call stop_stack,o5gc,srsran-open5gs-4g,enb core)
-run-srsran-open5gs-4g-enb run-srsran-open5gs-4g-core: .create-running-env
-	$(call run_stack,o5gc,srsran-open5gs-4g,$(subst run-srsran-open5gs-4g-,,$@))
-
-run-srsran-open5gs-4g-emu: .create-running-env  ##
-	$(call run_stack,o5gc,srsran-open5gs-4g-emu,enb core ue)
-stop-srsran-open5gs-4g-emu:  ##
-	$(call stop_stack,o5gc,srsran-open5gs-4g-emu,enb core ue)
-run-srsran-open5gs-4g-emu-enb run-srsran-open5gs-4g-emu-core run-srsran-open5gs-4g-emu-ue: .create-running-env
-	$(call run_stack,o5gc,srsran-open5gs-4g-emu,$(subst run-srsran-open5gs-4g-emu-,,$@))
-
-run-srsran-open5gs-4g-volte: ${ENV_DIR}/o5gc/srsran-open5gs-4g-volte.env .create-running-env  ##
-	$(call run_stack,o5gc,srsran-open5gs-4g-volte,enb core volte                   \
-	    $(if $(subst SMS-over-SGs,,$(call get_env,SMS_DOMAIN,$<)),smsc,osmocom))
-stop-srsran-open5gs-4g-volte:  ##
-	$(call stop_stack,o5gc,srsran-open5gs-4g-volte,enb core volte smsc osmocom)
-run-srsran-open5gs-4g-volte-core: ${ENV_DIR}/o5gc/srsran-open5gs-4g-volte.env .create-running-env
-	$(call run_stack,o5gc,srsran-open5gs-4g-volte,core volte                       \
-	    $(if $(subst SMS-over-SGs,,$(call get_env,SMS_DOMAIN,$<)),smsc,osmocom))
-run-srsran-open5gs-4g-volte-enb: .create-running-env
+VOLTE_ENV = ${ENV_DIR}/o5gc/srsran-open5gs-4g-volte.env
+volte-sms-profile = $(if $(subst SMS-over-SGs,,$(call get_env,SMS_DOMAIN,${VOLTE_ENV})),smsc,osmocom)
+run-srsran-open5gs-4g-volte: ${VOLTE_ENV} docker-cleanup  ##
+	$(call run_stack,o5gc,srsran-open5gs-4g-volte,enb core volte ${volte-sms-profile})
+run-srsran-open5gs-4g-volte-core: ${VOLTE_ENV} docker-cleanup
+	$(call run_stack,o5gc,srsran-open5gs-4g-volte,core volte ${volte-sms-profile})
+run-srsran-open5gs-4g-volte-enb: docker-cleanup
 	$(call run_stack,o5gc,srsran-open5gs-4g-volte,enb)
-
-run-srsran-open5gs-5g: .create-running-env  ##
-	$(call run_stack,o5gc,srsran-open5gs-5g,gnb core)
-stop-srsran-open5gs-5g:  ##
-	$(call stop_stack,o5gc,srsran-open5gs-5g,gnb core)
-run-srsran-open5gs-5g-gnb run-srsran-open5gs-5g-core: .create-running-env
-	$(call run_stack,o5gc,srsran-open5gs-5g,$(subst run-srsran-open5gs-5g-,,$@))
-
-run-srsran-free5gc-5g: .create-running-env  ##
-	$(call run_stack,o5gc,srsran-free5gc-5g,gnb core)
-stop-srsran-free5gc-5g:  ##
-	$(call stop_stack,o5gc,srsran-free5gc-5g,gnb core)
-run-srsran-free5gc-5g-gnb run-srsran-free5gc-5g-core: .create-running-env
-	$(call run_stack,o5gc,srsran-free5gc-5g,$(subst run-srsran-free5gc-5g-,,$@))
-
-run-srsran-oaicn5g-5g: .create-running-env  ##
-	$(call run_stack,o5gc,srsran-oaicn5g-5g,gnb core)
-stop-srsran-oaicn5g-5g:  ##
-	$(call stop_stack,o5gc,srsran-oaicn5g-5g,gnb core)
-run-srsran-oaicn5g-5g-gnb run-srsran-oaicn5g-5g-core: .create-running-env
-	$(call run_stack,o5gc,srsran-oaicn5g-5g,$(subst run-srsran-oaicn5g-5g-,,$@))
-
-run-srsran-open5gs-5g-emu: .create-running-env  ##
-	$(call run_stack,o5gc,srsran-open5gs-5g-emu,gnb core ue)
-stop-srsran-open5gs-5g-emu:  ##
-	$(call stop_stack,o5gc,srsran-open5gs-5g-emu,gnb core ue)
-run-srsran-open5gs-5g-emu-gnb run-srsran-open5gs-5g-emu-core run-srsran-open5gs-5g-emu-ue: .create-running-env
-	$(call run_stack,o5gc,srsran-open5gs-5g-emu,$(subst run-srsran-open5gs-5g-emu-,,$@))
-
-run-ocudu-open5gs-5g: .create-running-env  ##
-	$(call run_stack,o5gc,ocudu-open5gs-5g,gnb core)
-stop-ocudu-open5gs-5g:  ##
-	$(call stop_stack,o5gc,ocudu-open5gs-5g,gnb core)
-run-ocudu-open5gs-5g-gnb run-ocudu-open5gs-5g-core: .create-running-env
-	$(call run_stack,o5gc,ocudu-open5gs-5g,$(subst run-ocudu-open5gs-5g-,,$@))
-
-run-ocudu-open5gs-5g-oaiue: .create-running-env  ##
-	$(call run_stack,o5gc,ocudu-open5gs-5g-oaiue,gnb core ue)
-stop-ocudu-open5gs-5g-oaiue:  ##
-	$(call stop_stack,o5gc,ocudu-open5gs-5g-oaiue,gnb core ue)
-run-ocudu-open5gs-5g-oaiue-gnb run-ocudu-open5gs-5g-oaiue-core run-ocudu-open5gs-5g-oaiue-ue: .create-running-env
-	$(call run_stack,o5gc,ocudu-open5gs-5g-oaiue,$(subst run-ocudu-open5gs-5g-oaiue-,,$@))
-
-run-ocudu-split-open5gs-5g: .create-running-env  ##
-	$(call run_stack,o5gc,ocudu-split-open5gs-5g,du cu-cp cu-up core)
-stop-ocudu-split-open5gs-5g:  ##
-	$(call stop_stack,o5gc,ocudu-split-open5gs-5g,du cu-cp cu-up core)
-run-ocudu-split-open5gs-5g-cu-cp run-ocudu-split-open5gs-5g-cu-up \
-run-ocudu-split-open5gs-5g-core run-ocudu-split-open5gs-5g-du: .create-running-env
-	$(call run_stack,o5gc,ocudu-split-open5gs-5g,$(subst run-ocudu-split-open5gs-5g-,,$@))
-
-run-ueransim-open5gs run-ueransim-free5gc run-ueransim-oai: .create-running-env  ##
-	export OAI_CN5G_TYPE=basic;                                               \
-	$(call run_stack,o5gc,$(subst run-,,$@),core gnb ue metrics)
-stop-ueransim-open5gs stop-ueransim-free5gc stop-ueransim-oai:  ##
-	$(call stop_stack,o5gc,$(subst stop-,,$@),core gnb ue metrics)
-run-ueransim-ellacore: .create-running-env  ##
-	$(call run_stack,o5gc,ueransim-ellacore,core gnb ue volte smsc metrics)
-stop-ueransim-ellacore:  ##
-	$(call stop_stack,o5gc,ueransim-ellacore,core gnb ue volte smsc metrics)
-
-run-packetrusher-open5gs run-packetrusher-open5gs-roaming: .create-running-env  ##
-	$(call run_stack,o5gc,$(subst run-,,$@),core gnb-ue metrics)
-stop-packetrusher-open5gs stop-packetrusher-open5gs-roaming:  ##
-	$(call stop_stack,o5gc,$(subst stop-,,$@),core gnb-ue metrics)
-
-run-ltesniffer: .create-running-env  ##
-	$(call run_stack,o5gc,ltesniffer,ltesniffer)
-stop-ltesniffer:  ##
-	$(call stop_stack,o5gc,ltesniffer,ltesniffer)
+stop-srsran-open5gs-4g-volte:  ##
+	$(call stop_stack,o5gc,srsran-open5gs-4g-volte)
 
 run-oai-upf-iperf:
 	docker exec upf iperf3 -s

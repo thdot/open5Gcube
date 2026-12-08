@@ -1,3 +1,6 @@
+# the profiles that make run-ueransim-open5gs starts
+x-o5gc-profiles: [ core, gnb, ue, metrics ]
+
 services:
   gnb:
     extends:
