@@ -26,6 +26,7 @@ services:
       - BASE
       - HOST_HOME=${HOME}
       - HOST_USER=${USER}
+      - HOST_TIMEZONE
       - ENB_HOSTNAME
       - GNB_HOSTNAME
     volumes:

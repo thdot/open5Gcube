@@ -21,8 +21,7 @@ RUN sed -i 's|http://archive.ubuntu.com|http://de.archive.ubuntu.com|g'       \
 RUN echo "dash dash/sh boolean false" | debconf-set-selections                \
     && DEBIAN_FRONTEND=noninteractive dpkg-reconfigure dash
 # set timezone
-ARG TZ
-ENV TZ=${TZ}
+ENV TZ=Etc/UTC
 RUN ln -snf /usr/share/zoneinfo/${TZ} /etc/localtime                          \
     && echo ${TZ} > /etc/timezone                                             \
     && dpkg-reconfigure -f noninteractive tzdata

@@ -141,8 +141,8 @@ and reload the ssh daemon:
 sudo systemctl reload ssh
 ```
 
-Without these settings, the builds on the RAN hosts cannot use the cacher. As an alternative,
-the cacher can be disabled entirely by setting ``USE_BUILD_CACHER=0`` in ``etc/local.env``.
+Without these settings, the builds on the RAN hosts cannot use the cacher. The cacher is only
+used with ``USE_BUILD_CACHER=1`` in ``etc/local.env``; by default it is disabled.
 
 ## Project Installation
 Extract / Checkout / Clone the project on the Controller server into an arbitrary directory,
@@ -185,9 +185,24 @@ make systemd-install-unit
 To build all docker images for all sub-projects on the Controller host as well as the ran projects
 on the configured ran hosts, run
 ```console
-make build-cacher-start docker-build-all
+make docker-build-all
 ```
-and get yourself a big cup of coffee as this will take a few hours.
+The builds use the build cache of the images published in the GitHub container registry: the
+layers of unchanged build steps are downloaded instead of built, so only local changes are built.
+Not published, and therefore built completely, are:
+- the images for SDR hardware, which are built for the CPU of the RAN host: ``oai-ran``,
+  ``srsran-4g``, ``srsran-project``, ``ocudu``, ``osmocom-trx``, ``misc-falcon``,
+  ``misc-ltesniffer`` and ``misc-nrscope``
+- the images of additional modules
+
+The published images are built from the ``main`` branch. The images use the UTC timezone; the
+containers of the stacks run in the timezone of the host. To build all images locally, without
+the registry, set ``O5GC_REGISTRY=none`` in ``etc/local.env``.
+
+If you rebuild images often, especially the RAN images, enable the
+[build-cacher](architecture.md#docker-images) with ``USE_BUILD_CACHER=1`` in ``etc/local.env``.
+The images then no longer match the published ones, so all of them are built locally: get yourself
+a big cup of coffee, the first ``make docker-build-all`` takes a few hours.
 
 ### Start the open5Gcube WebUI
 ```console

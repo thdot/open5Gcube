@@ -5,9 +5,11 @@ ETC_DIR = ${BASE_DIR}/etc
 MODULES_DIR = ${BASE_DIR}/modules
 DOCKER_HOST_BRIDGE := $(shell docker network inspect bridge -f '{{range .IPAM.Config}}{{.Gateway}}{{end}}')
 HOST_USER_GROUP_ID := $(shell echo $$(id -u):$$(id -g))
+# the images use UTC, the containers get TZ from the stack env files
+HOST_TIMEZONE ?= $(shell timedatectl show -p Timezone --value)
 
 export BASE_DIR DOCKER_HOST_BRIDGE OAI_TRACER_ENABLE HOST_USER_GROUP_ID DEFAULT_ROUTE_IFACE_IP
-EXPORT_ENV = export BASE_DIR=${BASE_DIR} DOCKER_HOST_BRIDGE=${DOCKER_HOST_BRIDGE} HOST_USER_GROUP_ID=${HOST_USER_GROUP_ID}
+EXPORT_ENV = export BASE_DIR=${BASE_DIR} DOCKER_HOST_BRIDGE=${DOCKER_HOST_BRIDGE} HOST_USER_GROUP_ID=${HOST_USER_GROUP_ID} HOST_TIMEZONE=${HOST_TIMEZONE}
 
 UEDB_ENV = ${ETC_DIR}/uedb.env
 LOCAL_ENV = ${ETC_DIR}/local.env
@@ -20,6 +22,7 @@ help:  ## This help
 	@awk -F ':|##' '/^[^\t].+?:.*?##/ {printf "\033[36m%-30s\033[0m %s\n", $$1, $$NF }' $(MAKEFILE_LIST)
 
 OCI_IMG_KEY = org.opencontainers.image
+OCI_IMG_SOURCE ?= https://github.com/open5Gcube/open5Gcube
 
 var/ssl/MOK.der:
 	openssl req -nodes -new -x509 -newkey rsa:2048 -days 36500                \
@@ -36,6 +39,16 @@ system-test-mok: var/ssl/MOK.der
 
 docker-img-version = $$(${1} run --rm --entrypoint /bin/cat o5gc/${2} /etc/image_version)
 docker-src-ip-for-remote = $(shell ip route get $$(getent hosts ${1} | cut -d " " -f1) | sed -n 's|.* src \([0-9.]*\) .*|\1|p')
+# build on the cache of the published images; DOCKER_BUILD_CACHE=<registry>
+# (images workflow) also updates it
+cache-registry = $(filter-out none,$(or ${DOCKER_BUILD_CACHE},${O5GC_REGISTRY}))
+cache-ref = type=registry,ref=${cache-registry}/${1}:buildcache-${2}
+# image-manifest: no index, whose untagged manifests the workflow would delete
+cache-to = ${cache-ref},mode=max,image-manifest=true,ignore-error=true
+docker-build-cache =                                                          \
+    $(if ${cache-registry},--cache-from $(call cache-ref,${1},${2}))          \
+    $(if ${DOCKER_BUILD_CACHE},--cache-to $(call cache-to,${1},${2}))         \
+    $(if $(filter 1,${DOCKER_BUILD_NO_CACHE}),--no-cache)
 define docker-build
     $(eval $@_PRJ = $(subst docker-build-,,${2}))
     $(eval $@_IMG = $(subst /,-,${$@_PRJ})$(if ${3},-$(subst docker-build-${2}-,,${3})))
@@ -44,19 +57,22 @@ define docker-build
     $(eval $@_DOCKER = docker $(if ${$@_BUILD_HOST},-H ssh://${$@_BUILD_HOST}))
     $(if ${$@_BUILD_HOST},tar -cf var/tmp/${$@_BUILD_HOST}-${$@_IMG}.tar -C modules/${1}/docker/${$@_PRJ} .)
     cd modules/${1}/docker/${$@_PRJ} &&                                       \
-    DOCKER_BUILDKIT=1 ${$@_DOCKER} build                                      \
+    ${$@_DOCKER} build                                                        \
         --tag o5gc/${$@_TAG}                                                  \
-		$(if ${5},--target=${5})                                              \
+        --sbom false --provenance false                                       \
+        $(call docker-build-cache,${$@_IMG},$(or ${6},latest))                \
+        $(if ${5},--target=${5})                                              \
         $(foreach arg,${4},--build-arg $(arg))                                \
-		$(if ${http_proxy},--build-arg http_proxy=${http_proxy},)             \
-		$(if ${https_proxy},--build-arg https_proxy=${https_proxy},)          \
+        $(if ${http_proxy},--build-arg http_proxy=${http_proxy},)             \
+        $(if ${https_proxy},--build-arg https_proxy=${https_proxy},)          \
         --label ${OCI_IMG_KEY}.created="$(shell date --rfc-3339=seconds)"     \
+        --label ${OCI_IMG_KEY}.source=${OCI_IMG_SOURCE}                       \
         --add-host o5gc-build-cacher:${DOCKER_HOST_BRIDGE}                    \
         --file $(if ${3},$(subst docker-build-${2}-,,${3}).)Dockerfile        \
         $(if ${$@_BUILD_HOST},- < ${BASE_DIR}/var/tmp/${$@_BUILD_HOST}-${$@_IMG}.tar,.)
     $(if ${$@_BUILD_HOST},rm -f var/tmp/${$@_BUILD_HOST}-${$@_IMG}.tar)
-    echo "FROM o5gc/${$@_TAG}" | ${$@_DOCKER} build                           \
-        --tag "o5gc/${$@_TAG}"                                                \
+    echo "FROM o5gc/${$@_TAG}" | ${$@_DOCKER} build --quiet                   \
+        --sbom false --provenance false --tag "o5gc/${$@_TAG}"                \
         --label ${OCI_IMG_KEY}.version="$(call docker-img-version,${$@_DOCKER},${$@_TAG})" -
     ${$@_DOCKER} tag                                                          \
         o5gc/${$@_TAG}                                                        \
@@ -81,11 +97,13 @@ GIT_SUBMODULES = $(strip $(foreach m,$(wildcard modules/*),$(shell git config --
 DOCKER_FILES_IGNORE += $(foreach m,${GIT_SUBMODULES},${m}/%)
 DOCKER_FILES = $(filter-out ${DOCKER_FILES_IGNORE},$(shell find -L modules/*/docker/ -name *Dockerfile))
 
-docker_image_ls = docker image ls o5gc/${1} | (read h; echo "$$h"; LC_ALL=C sort)
-DOCKER_BUILD_ALL = $(filter-out %-build-cacher,$(filter-out %-base,$(sort     \
-    $(shell echo ${DOCKER_FILES} | tr ' ' '\n' | cut -d '/' -f2-              \
-        | sed -E "s|.*/docker/(.*)/([^.]*).?Dockerfile|docker-build-\1-\2|"   \
-        | sed -E "s|/|-|" | sed -E "s|(.*)-$$|\1|"))))
+docker_image_ls = docker image ls o5gc/${1} --format table | (read h; echo "$$h"; LC_ALL=C sort)
+docker-image-names = $(sort                                                   \
+    $(shell echo ${1} | tr ' ' '\n' | cut -d '/' -f2-                         \
+        | sed -E "s|.*/docker/(.*)/([^.]*).?Dockerfile|\1-\2|"                \
+        | sed -E "s|/|-|" | sed -E "s|(.*)-$$|\1|"))
+DOCKER_BUILD_ALL = $(addprefix docker-build-,$(filter-out                     \
+    %-build-cacher %-base,$(call docker-image-names,${DOCKER_FILES})))
 docker-build-all: clean build-cacher-restart docker-build-o5gc-base  ## Build all Docker images
 	$(MAKE) ${PARALLEL_JOBS} RUN_PARALLEL=1 ${DOCKER_BUILD_ALL} pull-all-external-images
 	$(MAKE) docker-cleanup
@@ -93,6 +111,43 @@ docker-build-all: clean build-cacher-restart docker-build-o5gc-base  ## Build al
 
 pull-all-external-images:
 	$(foreach img,$(filter-out o5gc/%,${IMAGES}),docker pull ${img};)
+
+O5GC_REGISTRY ?= $(or $(call get_env,O5GC_REGISTRY),ghcr.io/open5gcube)
+registry-check = $(if $(filter none,${O5GC_REGISTRY}),$(error O5GC_REGISTRY=none: no container registry to push to or pull from))
+REGISTRY_IMAGES = $(filter-out ${REGISTRY_EXCLUDE},$(call docker-image-names, \
+    $(filter $(patsubst %,modules/%/%,${DEFAULT_MODULES}),${DOCKER_FILES})))
+registry-tags = $(or $(call image_versions,${1}),$(if $(filter o5gc-base,${1}),${O5GC_BASE_IMAGES},latest))
+REGISTRY_REFS = $(foreach img,${REGISTRY_IMAGES},$(addprefix ${O5GC_REGISTRY}/${img}:,$(call registry-tags,${img})))
+docker-pull-tag = docker pull ${O5GC_REGISTRY}/${1}:${2} &&                   \
+    docker tag ${O5GC_REGISTRY}/${1}:${2} o5gc/${1}:${2} &&                   \
+    docker image rm ${O5GC_REGISTRY}/${1}:${2} >/dev/null &&                  \
+    docker tag o5gc/${1}:${2} o5gc/${1}:$(call docker-img-version,docker,${1}:${2})
+# phony, or make would use the docker-push-% / docker-pull-% rules
+.PHONY: docker-push-all docker-pull-all
+docker-push-all:  ## Push the local o5gc images to the registry
+	$(MAKE) $(addprefix docker-push-,$(filter-out ${DOCKER_PUSH_SKIP},${REGISTRY_IMAGES}))
+# retry: ghcr.io sometimes fails with "unknown blob"
+docker-push-%:
+	$(registry-check)
+	@for tag in $$(docker image ls o5gc/$* --format '{{.Tag}}'                \
+	        | grep -vx '<none>'); do                                          \
+	    docker tag o5gc/$*:$${tag} ${O5GC_REGISTRY}/$*:$${tag} || exit 1;     \
+	    for try in 1 2 3; do                                                  \
+	        docker push ${O5GC_REGISTRY}/$*:$${tag} && break;                 \
+	        [ $${try} -lt 3 ] || exit 1;                                      \
+	        echo "push failed, retrying ($${try}/3)"; sleep 10;               \
+	    done;                                                                 \
+	    docker image rm ${O5GC_REGISTRY}/$*:$${tag} >/dev/null;               \
+	done
+docker-pull-all:  ## Pull prebuilt o5gc images instead of building them
+	$(MAKE) -k $(addprefix docker-pull-,${REGISTRY_IMAGES})
+	$(call docker_image_ls,*)
+docker-pull-%:
+	$(registry-check)
+	missing=;                                                                 \
+	$(foreach tag,$(call registry-tags,$*),                                   \
+	    { $(call docker-pull-tag,$*,${tag}); } || missing="$${missing} ${tag}";) \
+	[ -z "$${missing}" ] || { echo "Not in ${O5GC_REGISTRY}: $*:$${missing}"; exit 1; }
 
 DOCKER_COMPOSE = $(EXPORT_ENV);                                               \
     export O5GC_STACK=$$(basename $${PWD});                                   \
@@ -126,7 +181,8 @@ ${ENV_DIR}/%.env:                                                             \
         $$(wildcard ${MODULES_DIR}/$$(subst /,/stacks/,$$*)/settings.env)     \
         ${ENV_OVERRIDES_PATH}
 	mkdir -p $(dir $@)
-	awk 'FNR==1 && NR!=1 { print "\n\n#### " FILENAME "\n" } { print }' $^ > $@
+	{ echo TZ=${HOST_TIMEZONE};                                               \
+	  awk 'FNR==1 { print "\n\n#### " FILENAME "\n" } { print }' $^; } > $@
 	$(MAKE) --no-print-directory -s git-localenv-ignore
 
 git-localenv-ignore:

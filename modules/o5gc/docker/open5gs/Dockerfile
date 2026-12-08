@@ -37,7 +37,8 @@ ARG OPEN5GS_VERSION=2.8.0
 RUN git clone --branch v${OPEN5GS_VERSION} --depth 1                          \
         https://github.com/open5gs/open5gs .
 
-COPY *.patch .
+COPY 0001-Use-HTTP1-server-for-SBI-if-env-variable.patch                      \
+     0002-Extend-.gitignore.patch ./
 RUN git am ./*.patch                                                          \
     && sync-cache.sh download open5gs ccache                                  \
     && meson build --prefix=/o5gc/open5gs/install                             \

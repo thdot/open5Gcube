@@ -68,11 +68,13 @@ The cacher runs on the Controller host only. To make it available for the builds
 hosts, the cacher ports have to be forwarded over ssh, see [Forward the build-cacher Ports to the
 RAN Hosts](installation.md#forward-the-build-cacher-ports-to-the-ran-hosts).
 
-The usage of the cacher can be disabled in the installation specific settings file
-  [``etc/local.env``](user_guide.md#localenv) by setting
+The cacher is disabled by default: the builds use the build cache of the images published in
+the container registry instead. To use the cacher, enable it in the installation specific
+settings file [``etc/local.env``](user_guide.md#localenv) with
 ```shell
-USE_BUILD_CACHER=0
+USE_BUILD_CACHER=1
 ```
+The images then no longer match the published ones, so all of them are built locally.
 
 All Docker images specific follow a standardized naming convention within the ``o5gc/``
 namespace. Examples include images like ``o5gc/oai-amf`` for example. These images are versioned

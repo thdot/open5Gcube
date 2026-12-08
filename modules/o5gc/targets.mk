@@ -1,3 +1,8 @@
+# Built with -march=native (UHD, osmo-trx), they only run on the CPU they were
+# built for: not published in the container registry
+REGISTRY_EXCLUDE += oai-ran srsran-4g srsran-project ocudu osmocom-trx        \
+                    misc-falcon misc-ltesniffer misc-nrscope
+
 docker-build-srsran: docker-build-srsran-4g docker-build-srsran-project
 docker-build-srsran-4g docker-build-srsran-project: docker-build-o5gc-base
 	$(call docker-build,o5gc,srsran/$(word 4,$(subst -, ,$@)),,,proxy)
@@ -41,7 +46,7 @@ docker-build-oai-cn5g-base: docker-build-o5gc-base
 docker-build-oai-amf docker-build-oai-ausf docker-build-oai-lmf               \
 docker-build-oai-nrf docker-build-oai-smf docker-build-oai-udm                \
 docker-build-oai-udr docker-build-oai-upf: docker-build-oai-cn5g-base
-	$(foreach ver,${OAI_CN5G_VERSIONS} latest,$(call docker-build,o5gc,oai,$(subst docker-build-oai-,,$@),OAI_CN5G_VERSION=${ver}))
+	$(foreach ver,${OAI_CN5G_VERSIONS} latest,$(call docker-build,o5gc,oai,$(subst docker-build-oai-,,$@),OAI_CN5G_VERSION=${ver},,${ver}))
 
 OSMOCOM_IMAGES = base hlr mgw stp msc bts trx bsc ggsn sgsn pcu cbc
 docker-build-osmocom: $(foreach img,${OSMOCOM_IMAGES},docker-build-osmocom-${img})

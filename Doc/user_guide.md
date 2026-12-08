@@ -126,6 +126,16 @@ For example:
 ```console
 make docker-build-oai-amf
 ```
+Every build uses the build cache of the images published in the container registry
+``O5GC_REGISTRY`` (default ``ghcr.io/open5gcube``, can also be set in ``etc/local.env``): the
+layers of unchanged build steps are downloaded instead of built. With the build-cacher
+(``USE_BUILD_CACHER=1``), the images differ from the published ones and are built locally.
+``O5GC_REGISTRY=none`` builds all images locally without the registry, with the local build cache
+only.
+``make docker-pull-all`` only pulls the published images. The images that the modules add to
+``REGISTRY_EXCLUDE`` in their ``targets.mk`` are not published, because they are built with
+``-march=native``. ``make docker-push-all`` publishes
+the local images to ``O5GC_REGISTRY``.
 To delete all images, the following command is used:
 ```console
 make docker-purge-all-images

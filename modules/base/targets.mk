@@ -1,5 +1,7 @@
 BASE_O5GC_DIR = ${MODULES_DIR}/base/docker/o5gc
-USE_BUILD_CACHER ?= $(or $(call get_env,USE_BUILD_CACHER),1)
+USE_BUILD_CACHER ?= $(or $(call get_env,USE_BUILD_CACHER),0)
+# only used locally: not published in the container registry
+REGISTRY_EXCLUDE += o5gc-build-cacher
 SYNC_CACHES = ccache sccache cargo-registry npm-cache go-cache-dl go-cache-build
 CACHES = apt-cacher-ng git downloads ${SYNC_CACHES}
 
@@ -26,13 +28,17 @@ build-cacher-clean:
 	rm -rf $(foreach cache,${CACHES},var/cache/${cache}/*)
 
 O5GC_BASE_IMAGES = jammy
-TIMEZONE = $(shell timedatectl show -p Timezone --value)
 docker-build-o5gc-base:
 	$(call docker-build-remotely,${DOCKER_ALL_HOSTS},${O5GC_BASE_IMAGES})
 	$(call docker_image_ls,o5gc-base)
+# Without the build-cacher always localhost as BUILD_HOST (it only names the
+# caches of the build-cacher): so that a build without the build-cacher matches
+# the build cache of the published images in the registry
+o5gc-base-build-args = USE_BUILD_CACHER=${USE_BUILD_CACHER}                   \
+    BUILD_HOST=$(if $(filter 1,${USE_BUILD_CACHER}),${1},localhost)
 docker-build-o5gc-base-%:
 	$(call parse-stem,$*)
-	$(call docker-build,base,o5gc,base,USE_BUILD_CACHER=${USE_BUILD_CACHER} BUILD_HOST=${$@_H} BASE_IMG=${$@_V} TZ=$(TIMEZONE),,${$@_V},${$@_H})
+	$(call docker-build,base,o5gc,base,$(call o5gc-base-build-args,${$@_H}) BASE_IMG=${$@_V},,${$@_V},${$@_H})
 
 docker-build-o5gc-zensical:
 	$(call docker-build,base,o5gc,zensical)
