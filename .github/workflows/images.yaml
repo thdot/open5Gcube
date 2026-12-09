@@ -28,7 +28,7 @@ env:
 
 jobs:
   base:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     outputs:
       images: ${{ steps.images.outputs.images }}
     steps:
@@ -65,7 +65,7 @@ jobs:
 
   images:
     needs: base
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
       matrix:
@@ -111,7 +111,7 @@ jobs:
 
   cleanup:
     needs: [ base, images ]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
       matrix:

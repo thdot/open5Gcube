@@ -60,7 +60,7 @@ DOCKER_BUILD_ALL = $(addprefix docker-build-,$(filter-out                     \
     %-build-cacher %-base,$(call docker-image-names,${DOCKER_FILES})))
 docker-build-all: clean build-cacher-restart docker-build-o5gc-base  ## Build all Docker images
 	$(MAKE) ${PARALLEL_JOBS} RUN_PARALLEL=1 ${DOCKER_BUILD_ALL} pull-all-external-images
-	$(MAKE) docker-cleanup
+	$(MAKE) docker-cleanup docker-builder-cleanup
 	$(call docker_image_ls,*)
 
 pull-all-external-images:
@@ -158,10 +158,12 @@ list-stacks:  ## List the stacks and the profiles that run-<stack> starts
 uhd_image_loader:  ##
 	scripts/uhd_image_loader.sh
 
-docker-cleanup: ${O5GC_ENV}  ## Cleanup old Docker related artifacts
-	$(MAKE) $(foreach host,${DOCKER_ALL_HOSTS},docker-cleanup-${host})
+docker-cleanup docker-builder-cleanup: ${O5GC_ENV}  ## Cleanup old Docker related artifacts
+	$(MAKE) $(foreach host,${DOCKER_ALL_HOSTS},$@-${host})
 docker-cleanup-%:
 	${DOCKER_SH} cleanup $*
+docker-builder-cleanup-%:
+	${DOCKER_SH} builder-cleanup $*
 
 docker-purge-old-images:
 	${DOCKER_SH} purge-old-images

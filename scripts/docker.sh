@@ -13,6 +13,7 @@
 #   docker.sh pull [-h HOST] IMAGE:TAG...
 #       pull O5GC_REGISTRY/IMAGE:TAG as o5gc/IMAGE:TAG, on HOST via ssh
 #   docker.sh cleanup [HOST]
+#   docker.sh builder-cleanup [HOST]
 #   docker.sh purge-old-images
 #   docker.sh purge-all-images
 #
@@ -62,7 +63,7 @@ build() {
     for version in "${versions[@]:-latest}"; do
         build_version "${version}"
     done
-    docker image ls "o5gc/${name}"
+    docker image ls --format table "o5gc/${name}"
 }
 
 build_version() {  # <version>, with the variables of build
@@ -144,7 +145,16 @@ pull() {
 # the o5gc bridge network is labeled, so that it survives
 cleanup() {  # [host]
     on_host "${1:-}"
-    run docker system prune --filter label!=o5gc-bridge --force --volumes
+    run docker container prune --force
+    run docker image prune --force
+    run docker volume prune --force
+    run docker network prune --force --filter label!=o5gc-bridge
+}
+
+# the build cache not used within the last day
+builder-cleanup() {  # [host]
+    on_host "${1:-}"
+    run docker builder prune --force --filter until=24h
 }
 
 # images not built, pulled or tagged within the last day; by the local tag time
@@ -181,6 +191,7 @@ purge-all-images() {
 }
 
 case "${1:-}" in
-build|push|pull|cleanup|purge-old-images|purge-all-images) "$@" ;;
+build|push|pull|cleanup|builder-cleanup|purge-old-images|purge-all-images)
+    "$@" ;;
 *) usage ;;
 esac
