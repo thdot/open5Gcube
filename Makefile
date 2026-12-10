@@ -115,7 +115,7 @@ ${ENV_DIR}/%.env:                                                             \
         ${ENV_OVERRIDES_PATH} ${BASE_DIR}/Makefile
 	mkdir -p $(dir $@)
 	{ echo TZ=${HOST_TIMEZONE};                                               \
-	  awk 'FNR==1 { print "\n\n#### " FILENAME "\n" } { print }'           \
+	  awk 'FNR==1 { print "\n\n#### " FILENAME "\n" } { print }'              \
 	      $(filter-out ${BASE_DIR}/Makefile,$^); } > $@
 	$(MAKE) --no-print-directory -s git-localenv-ignore
 
@@ -143,7 +143,7 @@ stop_stack = ${STACK_SH} down ${2}
 # run-<stack>, run-<stack>-<profile> and stop-<stack> for the profiles that
 # x-o5gc-profiles in the docker-compose.yaml of a stack lists: explicit
 # targets, so that the bash completion knows them
-STACK_TARGETS := $(shell awk 'sub(/^x-o5gc-profiles: */, "") {              \
+STACK_TARGETS := $(shell awk 'sub(/^x-o5gc-profiles: */, "") {                \
     gsub(/[][,]/, " "); n = split(FILENAME, path, "/"); s = path[n - 1];      \
     printf "run-%s stop-%s", s, s;                                            \
     for (i = 1; NF > 1 && i <= NF; i++) printf " run-%s-%s", s, $$i;          \

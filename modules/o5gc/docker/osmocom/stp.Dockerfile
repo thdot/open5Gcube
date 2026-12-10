@@ -4,7 +4,7 @@ ARG OSMO_STP_VERSION=2.2.1
 
 WORKDIR /o5gc/osmo-stp
 
-RUN git clone https://gitea.osmocom.org/osmocom/libosmo-sigtran .                \
+RUN git clone https://gitea.osmocom.org/osmocom/libosmo-sigtran .             \
     && git checkout ${OSMO_STP_VERSION}                                       \
     && autoreconf -i                                                          \
     && sync-cache.sh download osmocom-stp ccache                              \

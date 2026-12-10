@@ -17,7 +17,7 @@ COPY --from=osmo-stp /usr/local/lib/pkgconfig/libosmo-sigtran.pc /usr/local/lib/
 ARG LIBSMPP34_VERSION=1.14.3
 RUN git clone https://gitea.osmocom.org/cellular-infrastructure/libsmpp34     \
     && cd libsmpp34                                                           \
-    && git checkout ${LIBSMPP34_VERSION}                                       \
+    && git checkout ${LIBSMPP34_VERSION}                                      \
     && autoreconf -i                                                          \
     && sync-cache.sh download osmocom-msc ccache                              \
     && ./configure --disable-dependency-tracking                              \

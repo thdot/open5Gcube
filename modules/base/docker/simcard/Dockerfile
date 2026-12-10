@@ -4,13 +4,6 @@ RUN apt-get.sh install                                                        \
         libpcsclite-dev python3-pyscard python3-serial python3-yaml           \
         python3-wheel pcscd pcsc-tools
 
-#RUN git clone https://github.com/LudovicRousseau/pcsc-tools                   \
-#    && cd pcsc-tools                                                          \
-#    && git checkout 1.6.0                                                     \
-#    && ./bootstrap                                                            \
-#    && ./configure --prefix=/usr                                              \
-#    && make install
-
 WORKDIR /o5gc/pysim
 RUN git clone https://gitea.osmocom.org/sim-card/pysim.git .                  \
     && git checkout 4fb393e6ea5b36c81b7adefc9131fd77e4cbeaf4                  \

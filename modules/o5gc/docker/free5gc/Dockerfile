@@ -10,7 +10,7 @@ RUN mkdir -p /etc/apt/keyrings                                                \
 
 RUN apt-get.sh install kmod mokutil
 
-RUN cached-download.sh https://dl.google.com/go/go1.21.8.linux-amd64.tar.gz   \
+RUN download.sh https://dl.google.com/go/go1.21.8.linux-amd64.tar.gz          \
     && tar -C /usr/local -zxvf go1.*.tar.gz                                   \
     && rm go1.*.tar.gz
 ENV PATH="$PATH:/usr/local/go/bin"

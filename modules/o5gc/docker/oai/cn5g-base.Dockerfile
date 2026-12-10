@@ -21,7 +21,7 @@ RUN git clone --branch v${OAI_CN5G_VERSION} --depth 1 --recurse-submodules    \
     && rm -rf tmp /tmp/*                                                      \
     && apt-get.sh clean
 
-RUN cached-download.sh                                                        \
+RUN download.sh                                                               \
         https://github.com/mikefarah/yq/releases/download/v4.45.1/yq_linux_amd64 /usr/local/bin/yq && \
     chmod +x /usr/local/bin/yq
 

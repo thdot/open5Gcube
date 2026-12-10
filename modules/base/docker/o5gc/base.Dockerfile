@@ -45,7 +45,7 @@ RUN echo -e "updatedb\n"                                                      \
         >> ~/.bashrc
 
 # helper scripts
-COPY runWithDelay.sh sync-cache.sh cached-download.sh envsubst.sh /usr/local/bin/
+COPY runWithDelay.sh sync-cache.sh download.sh envsubst.sh /usr/local/bin/
 RUN sed -i -E "s|^(USE_BUILD_CACHER)=.*|\1=${USE_BUILD_CACHER}|" /usr/local/bin/*.sh
 
 # install recent version of tshark (5G support)
@@ -53,7 +53,7 @@ RUN add-apt-repository --yes --update ppa:wireshark-dev/stable                \
     && apt-get.sh install tshark
 
 # install alternative envsubst
-RUN cd /usr/local/bin/ && cached-download.sh                                  \
+RUN cd /usr/local/bin/ && download.sh                                         \
         https://github.com/icy/genvsub/releases/download/v1.2.3/genvsub_1.2.3_Linux_x86_64.tar.gz \
     && tar -zxvf genvsub_*.tar.gz genvsub && chmod +x genvsub                 \
     && rm genvsub_*.tar.gz

@@ -7,7 +7,7 @@ RUN apt-get.sh install dkms nfs-common module-assistant dpkg-dev rsyslog      \
 
 ENV RTPENGINE_VERSION=9.5.9.1
 
-RUN mkdir /o5gc/rtpengine && cd /o5gc/rtpengine                           \
+RUN mkdir /o5gc/rtpengine && cd /o5gc/rtpengine                               \
     && git clone https://github.com/sipwise/rtpengine build                   \
     && cd build                                                               \
     && git checkout mr${RTPENGINE_VERSION}                                    \

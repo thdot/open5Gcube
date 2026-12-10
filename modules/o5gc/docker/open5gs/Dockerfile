@@ -21,7 +21,7 @@ RUN pip3 install --upgrade --no-cache-dir pip                                 \
     && pip3 install --no-cache-dir click==8.0.4                               \
     && ln -s /o5gc/open5gs/ -t /
 
-RUN cached-download.sh                                                        \
+RUN download.sh                                                               \
         https://downloads.mongodb.com/compass/mongodb-mongosh_2.7.0_amd64.deb \
         mongosh.deb                                                           \
     && dpkg -i mongosh.deb                                                    \

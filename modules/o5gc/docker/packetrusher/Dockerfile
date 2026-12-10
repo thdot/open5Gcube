@@ -1,7 +1,7 @@
 FROM o5gc/o5gc-base:jammy
 
 # Keep identical to the Go install in ellacore/Dockerfile to share the layer
-RUN cached-download.sh https://go.dev/dl/go1.27.3.linux-amd64.tar.gz          \
+RUN download.sh https://go.dev/dl/go1.27.3.linux-amd64.tar.gz                 \
     && tar -C /usr/local -zxvf go1.*.tar.gz                                   \
     && rm go1.*.tar.gz
 ENV PATH="$PATH:/usr/local/go/bin"

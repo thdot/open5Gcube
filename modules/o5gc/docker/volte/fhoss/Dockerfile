@@ -1,7 +1,7 @@
 FROM o5gc/o5gc-base:jammy
 
 # Install Oracle Java 7 SE JDK
-RUN cached-download.sh                                                        \
+RUN download.sh                                                               \
         https://repo.huaweicloud.com/java/jdk/7u80-b15/jdk-7u80-linux-x64.tar.gz \
     && echo "6152f8a7561acf795ca4701daa10a965 jdk-7u80-linux-x64.tar.gz" > md5\
     && md5sum -c md5                                                          \
@@ -16,7 +16,7 @@ ENV JAVA_HOME="/usr/lib/jvm/jdk1.7.0_80"
 ENV CLASSPATH="/usr/lib/jvm/jdk1.7.0_80/jre/lib/"
 
 # Install Ant
-RUN cached-download.sh                                                        \
+RUN download.sh                                                               \
         http://archive.apache.org/dist/ant/binaries/apache-ant-1.9.14-bin.tar.gz \
     && tar -xzf apache-ant-1.9.14-bin.tar.gz -C /usr/local                    \
     && rm apache-ant-1.9.14-bin.tar.gz                                        \

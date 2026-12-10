@@ -22,7 +22,7 @@ profiles() { sed -n 's/^x-o5gc-profiles: *\[\(.*\)\]/\1/p' "$1" | tr -d ' '; }
 
 if [ "${1:-}" = list ]; then
     for file in modules/*/stacks/*/docker-compose.yaml; do
-        printf '%-32s %s\n' "$(basename "$(dirname "${file}")")"             \
+        printf '%-32s %s\n' "$(basename "$(dirname "${file}")")"              \
             "$(profiles "${file}" | tr , ' ')"
     done
     exit

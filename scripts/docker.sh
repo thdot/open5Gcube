@@ -38,7 +38,7 @@ need_registry() {
 
 build() {
     local opts module='' project='' image='' args=() versions=() version_arg=''
-    opts=$(getopt -o m:p:i:a:t:v:h: -l module:,project:,image:,arg:,target:  \
+    opts=$(getopt -o m:p:i:a:t:v:h: -l module:,project:,image:,arg:,target:   \
         -l version:,version-arg:,host: -- "$@") || usage
     eval set -- "${opts}"
     while [ "$1" != -- ]; do

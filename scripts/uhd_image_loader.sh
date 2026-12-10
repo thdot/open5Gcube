@@ -64,7 +64,7 @@ compose_config() {
 # prints the stack name, if it contains a service supporting UHD_IMAGE_LOADER
 uhd_stack() {
     compose_config "$1" 2>/dev/null | jq -e '[.services[]
-        | select(.environment | has("UHD_IMAGE_LOADER"))] | length > 0'      \
+        | select(.environment | has("UHD_IMAGE_LOADER"))] | length > 0'       \
         &>/dev/null && echo "$1"
     return 0
 }
@@ -74,10 +74,10 @@ mapfile -t ALL_STACKS < <(printf '%s\n' modules/*/stacks/*/ | cut -d / -f2,4)
 # create the env files in one make run, git-localenv-ignore can't run parallel
 MAKEFLAGS='' make --no-print-directory -s -k                                  \
     $(for s in "${ALL_STACKS[@]}"; do env_file "${s}"; done) 2>/dev/null || true
-mapfile -t RAN_STACKS < <(printf "%s\n" "${ALL_STACKS[@]}"                     \
+mapfile -t RAN_STACKS < <(printf "%s\n" "${ALL_STACKS[@]}"                    \
     | xargs -P "$(nproc)" -I{} bash -c 'uhd_stack {}' | sort)
 
-STACK=$(menu "Select the stack for which the X310 should be flashed"         \
+STACK=$(menu "Select the stack for which the X310 should be flashed"          \
     "${RAN_STACKS[@]}") || exit 1
 
 export MODULE=${STACK%/*}
