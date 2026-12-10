@@ -9,12 +9,9 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 COPY base-packages.${BASE_IMG}.txt /tmp/base.packages.txt
 COPY dpkg-excludes.cfg /etc/dpkg/dpkg.cfg.d/excludes
 COPY apt-get.sh /usr/local/bin
-RUN sed -i 's|http://archive.ubuntu.com|http://de.archive.ubuntu.com|g'       \
-        /etc/apt/sources.list                                                 \
-    && apt-get update                                                         \
-    && echo 'Acquire::http { Proxy "http://o5gc-build-cacher:40861"; };'      \
-        > /etc/apt/apt.conf.d/01proxy                                         \
-    && ([ ${USE_BUILD_CACHER} -ne 0 ] || :> /etc/apt/apt.conf.d/01proxy)      \
+RUN ([ ${USE_BUILD_CACHER} -eq 0 ] ||                                         \
+        echo 'Acquire::http { Proxy "http://o5gc-build-cacher:40861"; };'     \
+            > /etc/apt/apt.conf.d/01proxy)                                    \
     && xargs -a /tmp/base.packages.txt apt-get.sh install
 
 # make /bin/sh symlink to bash instead of dash
@@ -54,12 +51,6 @@ RUN sed -i -E "s|^(USE_BUILD_CACHER)=.*|\1=${USE_BUILD_CACHER}|" /usr/local/bin/
 # install recent version of tshark (5G support)
 RUN add-apt-repository --yes --update ppa:wireshark-dev/stable                \
     && apt-get.sh install tshark
-
-# install ripgrep
-RUN cached-download.sh                                                        \
-        https://github.com/BurntSushi/ripgrep/releases/download/13.0.0/ripgrep_13.0.0_amd64.deb \
-    && dpkg -i ripgrep_13.0.0_amd64.deb                                       \
-    && rm ripgrep_13.0.0_amd64.deb
 
 # install alternative envsubst
 RUN cd /usr/local/bin/ && cached-download.sh                                  \
